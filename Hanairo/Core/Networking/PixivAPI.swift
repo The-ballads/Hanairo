@@ -40,6 +40,20 @@ final class PixivAPI {
         return response.page
     }
 
+    func spotlightArticles(accessToken: String) async throws -> PixivPage<PixivSpotlightArticle> {
+        let response: SpotlightFeedResponse = try await get(
+            "/v1/spotlight/articles",
+            query: ["category": "all", "filter": "for_ios"],
+            accessToken: accessToken
+        )
+        return response.page
+    }
+
+    func spotlightArticles(nextURL: URL, accessToken: String) async throws -> PixivPage<PixivSpotlightArticle> {
+        let response: SpotlightFeedResponse = try await get(nextURL, accessToken: accessToken)
+        return response.page
+    }
+
     func recommendedUsers(accessToken: String) async throws -> PixivPage<PixivUserPreview> {
         let response: UserPreviewResponse = try await get(
             "/v1/user/recommended",

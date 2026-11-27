@@ -35,6 +35,9 @@ struct DiscoveryView: View {
                     NavigationLink(value: AppRoute.latestArtworks) {
                         Label("全站新作", systemImage: "clock")
                     }
+                    NavigationLink(value: AppRoute.spotlight) {
+                        Label("Pixivision 特辑", systemImage: "magazine")
+                    }
                 }
             }
             accountToolbar

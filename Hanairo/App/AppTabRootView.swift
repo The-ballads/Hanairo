@@ -42,6 +42,10 @@ struct AppTabRootView: View {
             RecommendedUsersView()
         case .latestArtworks:
             LatestArtworksView()
+        case .spotlight:
+            SpotlightView()
+        case let .spotlightArticle(article):
+            SpotlightArticleView(article: article)
         case .browsingHistory:
             BrowsingHistoryView()
         case .downloads:

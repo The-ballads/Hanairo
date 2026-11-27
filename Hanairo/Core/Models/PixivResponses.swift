@@ -81,7 +81,7 @@ struct TrendingTagIllustration: Decodable, Hashable, Sendable {
     }
 }
 
-private extension KeyedDecodingContainer {
+extension KeyedDecodingContainer {
     func decodeOptionalURL(forKey key: Key) throws -> URL? {
         guard
             let value = try decodeIfPresent(String.self, forKey: key),

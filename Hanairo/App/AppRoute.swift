@@ -6,6 +6,8 @@ enum AppRoute: Hashable {
     case mangaWatchlist
     case recommendedUsers
     case latestArtworks
+    case spotlight
+    case spotlightArticle(PixivSpotlightArticle)
     case browsingHistory
     case downloads
     case downloadRecord(id: String)
