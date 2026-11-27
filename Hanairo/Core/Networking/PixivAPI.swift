@@ -31,6 +31,15 @@ final class PixivAPI {
         return response.page
     }
 
+    func latestArtworks(type: PixivArtworkType, accessToken: String) async throws -> PixivPage<PixivIllustration> {
+        let response: IllustrationFeedResponse = try await get(
+            "/v1/illust/new",
+            query: ["content_type": type.rawValue, "filter": "for_ios"],
+            accessToken: accessToken
+        )
+        return response.page
+    }
+
     func recommendedUsers(accessToken: String) async throws -> PixivPage<PixivUserPreview> {
         let response: UserPreviewResponse = try await get(
             "/v1/user/recommended",

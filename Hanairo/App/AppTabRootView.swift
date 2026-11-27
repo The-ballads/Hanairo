@@ -40,6 +40,8 @@ struct AppTabRootView: View {
             MangaWatchlistView()
         case .recommendedUsers:
             RecommendedUsersView()
+        case .latestArtworks:
+            LatestArtworksView()
         case .browsingHistory:
             BrowsingHistoryView()
         case .downloads:

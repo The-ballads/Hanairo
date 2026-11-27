@@ -51,6 +51,13 @@ final class PixivRepository {
         return try await visibleIllustrationPage(startingAt: page)
     }
 
+    func latestArtworks(type: PixivArtworkType) async throws -> PixivPage<PixivIllustration> {
+        let page = try await authorized { token in
+            try await api.latestArtworks(type: type, accessToken: token)
+        }
+        return try await visibleIllustrationPage(startingAt: page)
+    }
+
     func recommendedUsers() async throws -> PixivPage<PixivUserPreview> {
         let page = try await authorized { token in
             try await api.recommendedUsers(accessToken: token)

@@ -29,7 +29,16 @@ struct DiscoveryView: View {
             }
         }
         .navigationTitle("Hanairo")
-        .toolbar { accountToolbar }
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Menu("浏览", systemImage: "safari") {
+                    NavigationLink(value: AppRoute.latestArtworks) {
+                        Label("全站新作", systemImage: "clock")
+                    }
+                }
+            }
+            accountToolbar
+        }
         .task(id: requestKey) {
             await loadIfNeeded()
         }
