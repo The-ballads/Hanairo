@@ -38,6 +38,9 @@ struct DiscoveryView: View {
                     NavigationLink(value: AppRoute.spotlight) {
                         Label("Pixivision 特辑", systemImage: "magazine")
                     }
+                    NavigationLink(value: AppRoute.novels) {
+                        Label("小说", systemImage: "book")
+                    }
                 }
             }
             accountToolbar

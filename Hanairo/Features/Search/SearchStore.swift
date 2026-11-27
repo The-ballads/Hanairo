@@ -3,6 +3,7 @@ import Observation
 
 enum SearchScope: String, CaseIterable, Identifiable {
     case illustrations
+    case novels
     case users
 
     var id: String { rawValue }
@@ -10,6 +11,7 @@ enum SearchScope: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .illustrations: "作品"
+        case .novels: "小说"
         case .users: "用户"
         }
     }
@@ -40,11 +42,12 @@ struct SearchRequest: Hashable {
 @Observable
 final class SearchStore {
     var query: String
-    var scope: SearchScope = .illustrations
+    var scope: SearchScope
     var options: PixivSearchOptions {
         didSet { persistOptions() }
     }
     let illustrationResults = PaginatedStore<PixivIllustration>(id: { $0.id })
+    let novelResults = PaginatedStore<PixivNovel>(id: \.id)
     let userResults = PaginatedStore<PixivUserPreview>(id: { $0.id })
     private(set) var trendingTags: [PixivTrendingTag] = []
     private(set) var suggestions: [PixivTag] = []
@@ -55,8 +58,9 @@ final class SearchStore {
     private static let historyKey = "search.history"
     private static let optionsKey = "search.options"
 
-    init(initialQuery: String = "", defaults: UserDefaults = .standard) {
+    init(initialQuery: String = "", initialScope: SearchScope = .illustrations, defaults: UserDefaults = .standard) {
         query = initialQuery
+        scope = initialScope
         self.defaults = defaults
         history = defaults.stringArray(forKey: Self.historyKey) ?? []
         if
@@ -130,6 +134,8 @@ final class SearchStore {
         switch activeScope {
         case .illustrations:
             illustrationResults.prepare(for: requestKey)
+        case .novels:
+            novelResults.prepare(for: requestKey)
         case .users:
             userResults.prepare(for: requestKey)
         }
@@ -148,6 +154,10 @@ final class SearchStore {
             await illustrationResults.loadIfNeeded(requestKey: requestKey) {
                 try await repository.searchIllustrations(query: term, options: activeOptions)
             }
+        case .novels:
+            await novelResults.loadIfNeeded(requestKey: requestKey) {
+                try await repository.novels(feed: .search(term))
+            }
         case .users:
             await userResults.loadIfNeeded(requestKey: requestKey) {
                 try await repository.searchUsers(query: term)
@@ -158,6 +168,8 @@ final class SearchStore {
         switch activeScope {
         case .illustrations:
             didLoad = illustrationResults.phase == .loaded
+        case .novels:
+            didLoad = novelResults.phase == .loaded
         case .users:
             didLoad = userResults.phase == .loaded
         }
@@ -166,38 +178,25 @@ final class SearchStore {
         }
     }
 
-    func retry(requestKey: String, using repository: PixivRepository) async {
-        let term = normalizedQuery
-        let activeScope = scope
-        let activeOptions = options
-        guard !term.isEmpty else { return }
-        switch activeScope {
-        case .illustrations:
-            await illustrationResults.reload(requestKey: requestKey, showsInitialLoading: true) {
-                try await repository.searchIllustrations(query: term, options: activeOptions)
-            }
-        case .users:
-            await userResults.reload(requestKey: requestKey, showsInitialLoading: true) {
-                try await repository.searchUsers(query: term)
-            }
-        }
-    }
-
-    func refresh(requestKey: String, using repository: PixivRepository) async {
+    func refresh(requestKey: String, using repository: PixivRepository, showsInitialLoading: Bool = false) async {
         let term = normalizedQuery
         let activeScope = scope
         let activeOptions = options
         guard !term.isEmpty else {
-            await loadTrending(using: repository, force: true)
+            if activeScope != .novels { await loadTrending(using: repository, force: true) }
             return
         }
         switch activeScope {
         case .illustrations:
-            await illustrationResults.reload(requestKey: requestKey, showsInitialLoading: false) {
+            await illustrationResults.reload(requestKey: requestKey, showsInitialLoading: showsInitialLoading) {
                 try await repository.searchIllustrations(query: term, options: activeOptions)
             }
+        case .novels:
+            await novelResults.reload(requestKey: requestKey, showsInitialLoading: showsInitialLoading) {
+                try await repository.novels(feed: .search(term))
+            }
         case .users:
-            await userResults.reload(requestKey: requestKey, showsInitialLoading: false) {
+            await userResults.reload(requestKey: requestKey, showsInitialLoading: showsInitialLoading) {
                 try await repository.searchUsers(query: term)
             }
         }
@@ -210,6 +209,8 @@ final class SearchStore {
             await illustrationResults.loadMore(requestKey: requestKey) { nextURL in
                 try await repository.searchIllustrations(nextURL: nextURL, options: activeOptions)
             }
+        case .novels:
+            await novelResults.loadMore(requestKey: requestKey, loader: repository.novels(nextURL:))
         case .users:
             await userResults.loadMore(requestKey: requestKey) { nextURL in
                 try await repository.users(nextURL: nextURL)
@@ -246,6 +247,7 @@ final class SearchStore {
     func clearDisplayedError() {
         actionError = nil
         illustrationResults.clearRefreshError()
+        novelResults.clearRefreshError()
         userResults.clearRefreshError()
     }
 
@@ -264,6 +266,7 @@ final class SearchStore {
     private var activeRefreshError: String? {
         switch scope {
         case .illustrations: illustrationResults.refreshError
+        case .novels: novelResults.refreshError
         case .users: userResults.refreshError
         }
     }

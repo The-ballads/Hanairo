@@ -11,6 +11,8 @@ final class PixivRepository {
     private let detailCache: ArtworkDetailCache
 
     private(set) var bookmarkOverrides: [Int: Bool] = [:]
+    private var novelBookmarksByAccount: [Int: [Int: Bool]] = [:]
+    private(set) var novelBookmarkRevision = 0
     private(set) var followOverrides: [Int: Bool] = [:]
     private(set) var seriesWatchOverrides: [Int: Bool] = [:]
 
@@ -435,6 +437,51 @@ final class PixivRepository {
 
     func bookmarkState(for illustration: PixivIllustration) -> Bool {
         bookmarkOverrides[illustration.id] ?? illustration.isBookmarked
+    }
+
+    func novels(feed: NovelFeed) async throws -> PixivPage<PixivNovel> {
+        let page = try await authorized { token in
+            try await api.novels(feed: feed, accessToken: token)
+        }
+        return PixivPage(items: page.items.filter(isVisible), nextURL: page.nextURL)
+    }
+
+    func novels(nextURL: URL) async throws -> PixivPage<PixivNovel> {
+        let page = try await authorized { token in
+            try await api.novels(nextURL: nextURL, accessToken: token)
+        }
+        return PixivPage(items: page.items.filter(isVisible), nextURL: page.nextURL)
+    }
+
+    func isVisible(_ novel: PixivNovel) -> Bool {
+        novel.visible != false && novel.isMuted != true && novel.isXRestricted != true
+            && (settings.showsMatureArtwork || novel.xRestrict == 0)
+            && (settings.showsAIArtwork || novel.aiType != 2)
+            && !localBlocks.isBlocked(novel.user)
+            && !novel.tags.contains { localBlocks.isTagBlocked($0.name) }
+    }
+
+    func readNovel(id: Int) async throws -> (PixivNovel, NovelDocument) {
+        let novel = try await authorized { try await api.novel(id: id, accessToken: $0) }
+        guard isVisible(novel) else { throw NovelReadingError.hidden }
+        let document = try await authorized { try await api.novelDocument(id: id, accessToken: $0) }
+        return (novel, document)
+    }
+
+    func bookmarkState(for novel: PixivNovel) -> Bool {
+        guard let userID = authentication.userID else { return novel.isBookmarked }
+        return novelBookmarksByAccount[userID]?[novel.id] ?? novel.isBookmarked
+    }
+
+    func toggleNovelBookmark(_ novel: PixivNovel) async throws {
+        guard let userID = authentication.userID else { throw NetworkError.authenticationRequired }
+        let adding = !bookmarkState(for: novel)
+        let visibility = adding ? settings.defaultBookmarkVisibility : nil
+        try await authorized { token in
+            try await api.setNovelBookmark(id: novel.id, visibility: visibility, accessToken: token)
+        }
+        novelBookmarksByAccount[userID, default: [:]][novel.id] = adding
+        novelBookmarkRevision += 1
     }
 
     func clearDetailCache() async {

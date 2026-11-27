@@ -5,11 +5,12 @@ struct SearchView: View {
     @Environment(AppNavigationCoordinator.self) private var navigation
     @Environment(PixivRepository.self) private var repository
     @Environment(LocalBlockStore.self) private var localBlocks
+    @Environment(AppSettings.self) private var settings
     @State private var store: SearchStore
     @State private var showsFilters = false
 
-    init(initialQuery: String = "") {
-        _store = State(initialValue: SearchStore(initialQuery: initialQuery))
+    init(initialQuery: String = "", initialScope: SearchScope = .illustrations) {
+        _store = State(initialValue: SearchStore(initialQuery: initialQuery, initialScope: initialScope))
     }
 
     var body: some View {
@@ -26,7 +27,7 @@ struct SearchView: View {
         .searchable(
             text: $store.query,
             placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "搜索作品、标签或用户"
+            prompt: "搜索插画、小说、标签或用户"
         )
         .onSubmit(of: .search) {
             openDirectIDIfPossible()
@@ -70,7 +71,7 @@ struct SearchView: View {
                           : "line.3.horizontal.decrease.circle.fill")
                 }
                 .accessibilityLabel("搜索筛选")
-                .disabled(store.scope == .users)
+                .disabled(store.scope != .illustrations)
             }
         }
         .sheet(isPresented: $showsFilters) {
@@ -82,8 +83,8 @@ struct SearchView: View {
             }
             .presentationDetents([.large])
         }
-        .task(id: authentication.userID ?? 0) {
-            await store.loadTrending(using: repository)
+        .task(id: "\(authentication.userID ?? 0)-\(store.scope == .novels)") {
+            if store.scope != .novels { await store.loadTrending(using: repository) }
         }
         .task(id: requestKey) {
             await store.searchIfNeeded(requestKey: requestKey, using: repository)
@@ -118,6 +119,13 @@ struct SearchView: View {
             switch store.scope {
             case .illustrations:
                 illustrationResults
+            case .novels:
+                PaginatedFeedContent(
+                    store: store.novelResults, emptyTitle: "没有找到小说", systemImage: "book",
+                    reload: retry, loadMore: loadMore
+                ) { novels in
+                    NovelRows(novels: novels)
+                }
             case .users:
                 userResults
             }
@@ -132,12 +140,12 @@ struct SearchView: View {
                     .foregroundStyle(.secondary)
 
                 HStack(spacing: 10) {
-                    NavigationLink(value: AppRoute.illustration(id: id)) {
-                        Label("打开作品", systemImage: "photo")
+                    NavigationLink(value: store.scope == .novels ? AppRoute.novel(id: id) : .illustration(id: id)) {
+                        Label(store.scope == .novels ? "打开小说" : "打开作品", systemImage: store.scope == .novels ? "book" : "photo")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                    .accessibilityHint("打开作品 ID \(id)")
+                    .accessibilityHint(store.scope == .novels ? "打开小说 ID \(id)" : "打开作品 ID \(id)")
 
                     NavigationLink(value: AppRoute.user(id: id)) {
                         Label("打开用户", systemImage: "person")
@@ -259,15 +267,19 @@ struct SearchView: View {
             }
         }
 
-        Text("热门标签")
-            .font(.title2.weight(.bold))
-        if store.trendingTags.isEmpty {
-            ProgressView()
-                .frame(maxWidth: .infinity, minHeight: 160)
+        if store.scope == .novels {
+            ContentUnavailableView("搜索小说", systemImage: "book", description: Text("输入关键词或小说 ID。"))
         } else {
-            TrendingTagsView(tags: store.trendingTags) { tag in
-                store.scope = .illustrations
-                store.query = tag
+            Text("热门标签")
+                .font(.title2.weight(.bold))
+            if store.trendingTags.isEmpty {
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 160)
+            } else {
+                TrendingTagsView(tags: store.trendingTags) { tag in
+                    store.scope = .illustrations
+                    store.query = tag
+                }
             }
         }
     }
@@ -280,7 +292,9 @@ struct SearchView: View {
     }
 
     private var requestKey: String {
-        "\(store.request.key)|\(authentication.userID ?? 0)"
+        let key = "\(store.request.key)|\(authentication.userID ?? 0)"
+        guard store.scope == .novels else { return key }
+        return "\(key)|\(settings.showsMatureArtwork)|\(settings.showsAIArtwork)"
     }
 
     private var directID: Int? {
@@ -310,7 +324,7 @@ struct SearchView: View {
     }
 
     private func retry() async {
-        await store.retry(requestKey: requestKey, using: repository)
+        await store.refresh(requestKey: requestKey, using: repository, showsInitialLoading: true)
     }
 
     private func loadMore() async {
@@ -322,6 +336,8 @@ struct SearchView: View {
         switch store.scope {
         case .illustrations:
             navigation.push(.illustration(id: directID))
+        case .novels:
+            navigation.push(.novel(id: directID))
         case .users:
             navigation.push(.user(id: directID))
         }

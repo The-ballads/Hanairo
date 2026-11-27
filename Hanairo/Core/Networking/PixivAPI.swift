@@ -440,29 +440,92 @@ final class PixivAPI {
         )
     }
 
+    func novels(feed: NovelFeed, accessToken: String) async throws -> PixivPage<PixivNovel> {
+        let path: String
+        var query = ["filter": "for_ios"]
+        switch feed {
+        case .recommended:
+            path = "/v1/novel/recommended"
+        case .latest:
+            path = "/v1/novel/new"
+        case let .ranking(period):
+            path = "/v1/novel/ranking"
+            query["mode"] = period.rawValue
+        case .following:
+            path = "/v1/novel/follow"
+            query["restrict"] = "all"
+        case let .bookmarks(userID, visibility):
+            path = "/v1/user/bookmarks/novel"
+            query["user_id"] = String(userID)
+            query["restrict"] = visibility.rawValue
+        case let .author(id):
+            path = "/v1/user/novels"
+            query["user_id"] = String(id)
+        case let .series(id):
+            path = "/v2/novel/series"
+            query["series_id"] = String(id)
+        case let .search(word):
+            path = "/v1/search/novel"
+            query["word"] = word
+            query["search_target"] = "keyword"
+            query["sort"] = "date_desc"
+            query["merge_plain_keyword_results"] = "true"
+        }
+        let response: NovelFeedResponse = try await get(path, query: query, accessToken: accessToken)
+        return response.page
+    }
+
+    func novels(nextURL: URL, accessToken: String) async throws -> PixivPage<PixivNovel> {
+        let response: NovelFeedResponse = try await get(nextURL, accessToken: accessToken)
+        return response.page
+    }
+
+    func novel(id: Int, accessToken: String) async throws -> PixivNovel {
+        let response: NovelDetailResponse = try await get(
+            "/v2/novel/detail", query: ["novel_id": String(id)], accessToken: accessToken
+        )
+        return response.novel
+    }
+
+    func novelDocument(id: Int, accessToken: String) async throws -> NovelDocument {
+        let url = try requestURL("/webview/v2/novel", query: ["id": String(id), "viewer_version": "20221031_ai"])
+        let data = try await data(for: url, accessToken: accessToken)
+        return try await NovelDocument.read(from: data)
+    }
+
+    func setNovelBookmark(id: Int, visibility: PixivVisibility?, accessToken: String) async throws {
+        var form = ["novel_id": String(id)]
+        if let visibility {
+            form["restrict"] = visibility.rawValue
+            try await post("/v2/novel/bookmark/add", form: form, accessToken: accessToken)
+        } else {
+            try await post("/v1/novel/bookmark/delete", form: form, accessToken: accessToken)
+        }
+    }
+
     private func get<Response: Decodable>(
         _ path: String,
         query: [String: String],
         accessToken: String
     ) async throws -> Response {
+        try await get(requestURL(path, query: query), accessToken: accessToken)
+    }
+
+    private func requestURL(_ path: String, query: [String: String]) throws -> URL {
         var components = URLComponents(
             url: networkSettings.apiBaseURL.appending(path: path),
             resolvingAgainstBaseURL: false
         )
         components?.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let url = components?.url else { throw NetworkError.invalidURL }
-        return try await get(url, accessToken: accessToken)
+        return url
     }
 
     private func get<Response: Decodable>(
         _ url: URL,
         accessToken: String
     ) async throws -> Response {
-        var request = URLRequest(url: url)
-        APIConfiguration.standardHeaders(accessToken: accessToken).forEach {
-            request.setValue($0.value, forHTTPHeaderField: $0.key)
-        }
-        let data = try await client.data(for: request)
+        let data = try await data(for: url, accessToken: accessToken)
         do {
             return try decoder.decode(Response.self, from: data)
         } catch let error as DecodingError {
@@ -470,6 +533,14 @@ final class PixivAPI {
         } catch {
             throw NetworkError.decoding(error.localizedDescription)
         }
+    }
+
+    private func data(for url: URL, accessToken: String) async throws -> Data {
+        var request = URLRequest(url: url)
+        APIConfiguration.standardHeaders(accessToken: accessToken).forEach {
+            request.setValue($0.value, forHTTPHeaderField: $0.key)
+        }
+        return try await client.data(for: request)
     }
 
     private func post(

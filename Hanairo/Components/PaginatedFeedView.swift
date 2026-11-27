@@ -12,30 +12,10 @@ struct PaginatedFeedView<Item: Sendable, Content: View>: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                switch store.phase {
-                case .idle, .loading:
-                    ProgressView()
-                        .frame(maxWidth: .infinity, minHeight: 240)
-                case let .failed(message):
-                    ErrorStateView(message: message) {
-                        Task { await reload() }
-                    }
-                case .loaded:
-                    if store.items.isEmpty && store.nextURL == nil {
-                        ContentUnavailableView(emptyTitle, systemImage: systemImage)
-                    } else {
-                        content(store.items)
-                    }
-                    if let url = store.nextURL {
-                        Color.clear.frame(height: 1)
-                            .task(id: url) { await loadMore() }
-                        PaginationStatusView(
-                            isLoading: store.isLoadingMore,
-                            errorMessage: store.loadMoreError,
-                            onRetry: loadMore
-                        )
-                    }
-                }
+                PaginatedFeedContent(
+                    store: store, emptyTitle: emptyTitle, systemImage: systemImage,
+                    reload: reload, loadMore: loadMore, content: content
+                )
             }
             .padding()
         }
@@ -59,5 +39,39 @@ struct PaginatedFeedView<Item: Sendable, Content: View>: View {
 
     private func loadMore() async {
         await store.loadMore(requestKey: requestKey, loader: nextPage)
+    }
+}
+
+struct PaginatedFeedContent<Item: Sendable, Content: View>: View {
+    let store: PaginatedStore<Item>
+    let emptyTitle: String
+    let systemImage: String
+    let reload: () async -> Void
+    let loadMore: () async -> Void
+    @ViewBuilder let content: ([Item]) -> Content
+
+    var body: some View {
+        switch store.phase {
+        case .idle, .loading:
+            ProgressView()
+                .frame(maxWidth: .infinity, minHeight: 240)
+        case let .failed(message):
+            ErrorStateView(message: message) { Task { await reload() } }
+        case .loaded:
+            if store.items.isEmpty && store.nextURL == nil {
+                ContentUnavailableView(emptyTitle, systemImage: systemImage)
+            } else {
+                content(store.items)
+            }
+            if let url = store.nextURL {
+                Color.clear.frame(height: 1)
+                    .task(id: url) { await loadMore() }
+                PaginationStatusView(
+                    isLoading: store.isLoadingMore,
+                    errorMessage: store.loadMoreError,
+                    onRetry: loadMore
+                )
+            }
+        }
     }
 }

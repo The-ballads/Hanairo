@@ -147,6 +147,12 @@ struct UserProfileHeaderView: View {
             StatLabel(value: detail.profile.totalManga, title: "漫画")
             Divider().frame(height: 42)
             ProfileConnectionStatLink(
+                value: detail.profile.totalNovels,
+                title: "小说",
+                route: .userNovels(id: detail.user.id)
+            )
+            Divider().frame(height: 42)
+            ProfileConnectionStatLink(
                 value: detail.profile.totalFollowUsers,
                 title: "关注",
                 route: .userConnections(userID: detail.user.id, kind: .following)

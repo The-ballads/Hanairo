@@ -38,6 +38,13 @@ struct LibraryView: View {
             }
         }
         .navigationTitle("收藏与关注")
+        .toolbar {
+            if section == .bookmarks {
+                NavigationLink(value: AppRoute.novelBookmarks(bookmarkVisibility)) {
+                    Label("小说收藏", systemImage: "book")
+                }
+            }
+        }
         .task(id: requestKey) {
             await loadIfNeeded()
         }

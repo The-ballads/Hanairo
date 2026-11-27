@@ -46,6 +46,19 @@ struct AppTabRootView: View {
             SpotlightView()
         case let .spotlightArticle(article):
             SpotlightArticleView(article: article)
+        case .novels:
+            NovelsView()
+        case let .novel(id):
+            NovelReaderView(novelID: id)
+                .id(id)
+        case let .novelSeries(id):
+            NovelFeedView(source: .series(id))
+                .navigationTitle("小说系列")
+        case let .userNovels(id):
+            NovelFeedView(source: .author(id))
+                .navigationTitle("作者的小说")
+        case let .novelBookmarks(visibility):
+            NovelsView(initialSection: .bookmarks, initialVisibility: visibility)
         case .browsingHistory:
             BrowsingHistoryView()
         case .downloads:
@@ -56,8 +69,8 @@ struct AppTabRootView: View {
             UserDetailView(userID: id, initialUser: preview)
         case let .userConnections(userID, kind):
             UserConnectionsView(userID: userID, kind: kind)
-        case let .search(query):
-            SearchView(initialQuery: query)
+        case let .search(query, scope):
+            SearchView(initialQuery: query, initialScope: scope)
         case .reverseImageSearch:
             ReverseImageSearchView()
         case .settings:

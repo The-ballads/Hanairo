@@ -9,6 +9,10 @@ enum PixivWebLinks {
         URL(string: "https://www.pixiv.net/users/\(id)")!
     }
 
+    static func novel(id: Int) -> URL {
+        URL(string: "https://www.pixiv.net/novel/show.php?id=\(id)")!
+    }
+
     static func sauceNAO(imageURL: URL) -> URL? {
         var components = URLComponents(string: "https://saucenao.com/search.php")
         components?.queryItems = [URLQueryItem(name: "url", value: imageURL.absoluteString)]

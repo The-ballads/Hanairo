@@ -46,6 +46,9 @@ enum DeepLinkParser {
         if kind == "search", let query = queryValue(named: "query", in: components) {
             return .search(query: query)
         }
+        if ["novel", "novels", "n"].contains(kind) {
+            return novelRoute(values.dropFirst(), queryID: queryValue(named: "id", in: components))
+        }
         if let seriesRoute = routeForSeries(in: values) {
             return seriesRoute
         }
@@ -67,6 +70,10 @@ enum DeepLinkParser {
 
     private static func routeForPixivSegments(_ segments: [String], queryID: String?) -> AppRoute? {
         let values = segments.map { $0.lowercased() }
+        let path = values.drop(while: { ["en", "ja", "ko", "zh", "zh-cn", "zh-tw"].contains($0) })
+        if let kind = path.first, ["novel", "novels", "n"].contains(kind) {
+            return novelRoute(path.dropFirst(), queryID: queryID)
+        }
 
         if let seriesIndex = values.firstIndex(of: "series"),
            let id = value(after: seriesIndex, in: segments) {
@@ -87,6 +94,14 @@ enum DeepLinkParser {
             return .illustration(id: id)
         }
         return nil
+    }
+
+    private static func novelRoute(_ path: ArraySlice<String>, queryID: String?) -> AppRoute? {
+        if path.first == "series" {
+            return path.dropFirst().first.flatMap(positiveID).map { .novelSeries(id: $0) }
+        }
+        let value = path.first == "show.php" || path.isEmpty ? queryID : path.first
+        return value.flatMap(positiveID).map { .novel(id: $0) }
     }
 
     private static func routeForSeries(in segments: [String]) -> AppRoute? {
