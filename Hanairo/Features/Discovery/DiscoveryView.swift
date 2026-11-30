@@ -279,14 +279,19 @@ struct DiscoveryView: View {
                 )
 
                 NavigationLink(value: AppRoute.user(id: id, preview: preview)) {
-                    RemoteImageView(
-                        url: account.profileImageURLs.large ?? account.profileImageURLs.medium
-                    )
-                    .frame(width: 30, height: 30)
-                    .clipShape(Circle())
-                    .clipped()
-                    .appNavigationTransitionSource(for: .user(id: id))
+                    ZStack {
+                        RemoteImageView(
+                            url: account.profileImageURLs.large ?? account.profileImageURLs.medium
+                        )
+                        .frame(width: 40, height: 40)
+                        .clipShape(Circle())
+                        .clipped()
+                        .appNavigationTransitionSource(for: .user(id: id))
+                    }
+                    .frame(width: 44, height: 44)
+                    .glassEffect(.regular.interactive(), in: .circle)
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("我的主页")
             }
         }
