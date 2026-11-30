@@ -15,7 +15,7 @@ struct AppRootView: View {
             case .requiresAuthentication:
                 NavigationStack {
                     LoginView()
-                        .toolbarBackground(.bar, for: .navigationBar)
+                        .toolbarBackground(.visible, for: .navigationBar)
                 }
             }
         }

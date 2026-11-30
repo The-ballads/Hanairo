@@ -8,10 +8,10 @@ struct AppTabRootView: View {
     var body: some View {
         NavigationStack(path: pathBinding) {
             tab.rootView
-                .toolbarBackground(.bar, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
                 .navigationDestination(for: AppRoute.self) { route in
                     destination(for: route)
-                        .toolbarBackground(.bar, for: .navigationBar)
+                        .toolbarBackground(.visible, for: .navigationBar)
                         .appNavigationTransitionDestination(
                             for: route,
                             in: navigationTransitionNamespace
