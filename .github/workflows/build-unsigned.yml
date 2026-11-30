@@ -95,14 +95,43 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  telegram_secrets:
+    name: Check Telegram secrets
+    needs:
+      - select_run
+    if: needs.select_run.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+
+    steps:
+      - name: Check secrets
+        id: check
+        shell: bash
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+
+          if [[ -n "${TELEGRAM_BOT_TOKEN}" && -n "${TELEGRAM_CHAT_ID}" ]]; then
+            echo "available=true" >> "${GITHUB_OUTPUT}"
+            echo "Telegram 密钥已配置"
+          else
+            echo "available=false" >> "${GITHUB_OUTPUT}"
+            echo "::notice::未配置 TELEGRAM_BOT_TOKEN 或 TELEGRAM_CHAT_ID，跳过 Telegram 推送"
+          fi
+
   telegram:
     name: Send IPA to Telegram channel
     needs:
       - select_run
       - build
+      - telegram_secrets
     if: >-
       needs.select_run.outputs.should_build == 'true' &&
       needs.build.result == 'success' &&
+      needs.telegram_secrets.outputs.available == 'true' &&
       !startsWith(github.ref, 'refs/tags/v') &&
       (github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository)
@@ -317,10 +346,12 @@ jobs:
       - select_run
       - build
       - release
+      - telegram_secrets
     if: >-
       startsWith(github.ref, 'refs/tags/v') &&
       needs.build.result == 'success' &&
-      needs.release.result == 'success'
+      needs.release.result == 'success' &&
+      needs.telegram_secrets.outputs.available == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
