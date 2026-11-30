@@ -295,6 +295,7 @@ struct DiscoveryView: View {
                 .accessibilityLabel("我的主页")
             }
         }
+        .sharedBackgroundVisibility(.hidden)
     }
 
     private var actionErrorBinding: Binding<Bool> {
