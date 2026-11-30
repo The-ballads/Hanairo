@@ -15,12 +15,14 @@ struct AppRootView: View {
             case .requiresAuthentication:
                 NavigationStack {
                     LoginView()
+                        .toolbarBackground(.bar, for: .navigationBar)
                 }
             }
         }
         .transition(.opacity)
         .animation(.easeOut(duration: 0.25), value: rootState)
         .tint(theme.accentColor)
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .task(id: accountThemeImageURL) {
             await theme.updateAccountAccent(imageURL: accountThemeImageURL)
         }

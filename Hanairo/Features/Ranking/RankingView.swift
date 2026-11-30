@@ -4,34 +4,67 @@ struct RankingView: View {
     @Environment(AuthenticationStore.self) private var authentication
     @Environment(PixivRepository.self) private var repository
     @Environment(AppSettings.self) private var settings
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var mode: RankingMode = .daily
     @State private var selectedDate = Date()
-    @State private var usesCustomDate = false
+    @State private var floatingAreaHeight: CGFloat = 52
     @State private var feed = PaginatedStore<PixivIllustration>(id: { $0.id })
     @State private var actionError: String?
 
+    private let scrollTopID = "ranking-scroll-top"
+
     var body: some View {
         GeometryReader { geometry in
-            let usesExpandedFilters = prefersExpandedFilters(for: geometry.size.width)
             let usesFourColumns = usesFourColumnLayout(for: geometry.size.width)
 
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    if usesExpandedFilters {
-                        wideFilterPanel
-                    } else {
-                        compactFilters
-                    }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Color.clear
+                        .frame(height: 1)
+                        .id(scrollTopID)
 
-                    content(columnCount: usesFourColumns ? 4 : nil)
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        modeDescription
+
+                        content(columnCount: usesFourColumns ? 4 : nil)
+                    }
+                    .padding(.horizontal)
+                    .padding(.top, floatingAreaHeight + 12)
+                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal)
-                .padding(.bottom, 24)
+                .refreshable {
+                    await refresh()
+                }
+                .onChange(of: requestKey) { _, _ in
+                    proxy.scrollTo(scrollTopID, anchor: .top)
+                }
             }
-            .refreshable {
-                await refresh()
+            .overlay(alignment: .topLeading) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        floatingModeSelector
+                        floatingDatePicker
+                    }
+                    .padding(.leading, 16)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        floatingModeSelector
+                        floatingDatePicker
+                    }
+                    .padding(.leading, 16)
+                }
+                .padding(.top, 8)
+                .background(
+                    GeometryReader { geometry in
+                        Color.clear
+                            .onAppear {
+                                floatingAreaHeight = geometry.size.height
+                            }
+                            .onChange(of: geometry.size.height) { _, newHeight in
+                                floatingAreaHeight = newHeight
+                            }
+                    }
+                )
             }
         }
         .navigationTitle("排行榜")
@@ -50,109 +83,37 @@ struct RankingView: View {
         }
     }
 
-    private var compactFilters: some View {
-        Group {
-            HStack(spacing: 12) {
-                Menu {
-                    rankingModePicker
-                } label: {
-                    Label(mode.title, systemImage: mode.systemImage)
-                        .font(.headline)
-                }
-                .buttonStyle(.bordered)
-
-                Spacer()
-
-                if mode.isMature {
-                    matureBadge
-                }
-            }
-
-            Text(mode.description)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-
-            DisclosureGroup("指定日期", isExpanded: $usesCustomDate) {
-                DatePicker(
-                    "排行日期",
-                    selection: $selectedDate,
-                    in: ...Date(),
-                    displayedComponents: .date
-                )
-                .padding(.top, 8)
-            }
-        }
+    private var modeDescription: some View {
+        Text(mode.description)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
     }
 
-    private var wideFilterPanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                Menu {
-                    rankingModePicker
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: mode.systemImage)
-                            .frame(width: 20)
+    private var floatingModeSelector: some View {
+        Menu {
+            rankingModePicker
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: mode.systemImage)
+                    .frame(width: 20)
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("排行类型")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(mode.title)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                        }
-
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 48)
-                    .background(
-                        .background.opacity(0.72),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
-                }
-                .buttonStyle(.plain)
-
-                Toggle(isOn: $usesCustomDate) {
-                    Label("指定日期", systemImage: "calendar")
-                        .font(.subheadline.weight(.semibold))
-                }
-                .toggleStyle(.button)
-                .buttonStyle(.bordered)
-
-                if usesCustomDate {
-                    DatePicker(
-                        "排行日期",
-                        selection: $selectedDate,
-                        in: ...Date(),
-                        displayedComponents: .date
-                    )
-                    .labelsHidden()
-                    .fixedSize()
-                }
-
-                Spacer(minLength: 0)
+                Text(mode.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
 
                 if mode.isMature {
                     matureBadge
                 }
+
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
             }
-
-            Divider()
-
-            Text(mode.description)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .glassEffect(.regular.interactive(), in: .capsule)
         }
-        .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(.primary.opacity(0.06))
-        }
+        .buttonStyle(.plain)
     }
 
     private var rankingModePicker: some View {
@@ -161,6 +122,139 @@ struct RankingView: View {
                 Label(mode.title, systemImage: mode.systemImage)
                     .tag(mode)
             }
+        }
+    }
+
+    private var floatingDatePicker: some View {
+        HStack(spacing: 6) {
+            yearMenu
+            monthMenu
+            dayMenu
+        }
+    }
+
+    private var yearMenu: some View {
+        Menu {
+            ForEach(availableYears, id: \.self) { year in
+                Button {
+                    updateSelectedDate(year: year)
+                } label: {
+                    Label("\(year)年", systemImage: year == selectedYear ? "checkmark" : "calendar")
+                }
+            }
+        } label: {
+            dateMenuLabel("\(selectedYear)年")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("选择年份")
+    }
+
+    private var monthMenu: some View {
+        Menu {
+            ForEach(availableMonths, id: \.self) { month in
+                Button {
+                    updateSelectedDate(month: month)
+                } label: {
+                    Label("\(month)月", systemImage: month == selectedMonth ? "checkmark" : "calendar")
+                }
+            }
+        } label: {
+            dateMenuLabel("\(selectedMonth)月")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("选择月份")
+    }
+
+    private var dayMenu: some View {
+        Menu {
+            ForEach(availableDays, id: \.self) { day in
+                Button {
+                    updateSelectedDate(day: day)
+                } label: {
+                    Label("\(day)日", systemImage: day == selectedDay ? "checkmark" : "calendar")
+                }
+            }
+        } label: {
+            dateMenuLabel("\(selectedDay)日")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("选择日期")
+    }
+
+    private func dateMenuLabel(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            Text(text)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 44)
+        .glassEffect(.regular.interactive(), in: .capsule)
+    }
+
+    private var selectedYear: Int {
+        Calendar.current.component(.year, from: selectedDate)
+    }
+
+    private var selectedMonth: Int {
+        Calendar.current.component(.month, from: selectedDate)
+    }
+
+    private var selectedDay: Int {
+        Calendar.current.component(.day, from: selectedDate)
+    }
+
+    private var availableYears: [Int] {
+        let calendar = Calendar.current
+        let currentYear = calendar.component(.year, from: Date())
+        return Array((currentYear - 19)...currentYear).reversed()
+    }
+
+    private var availableMonths: [Int] {
+        let calendar = Calendar.current
+        if selectedYear == calendar.component(.year, from: Date()) {
+            return Array((1...calendar.component(.month, from: Date())).reversed())
+        }
+        return Array((1...12).reversed())
+    }
+
+    private var availableDays: [Int] {
+        let calendar = Calendar.current
+        let maxDay = daysInMonth(year: selectedYear, month: selectedMonth)
+        if
+            selectedYear == calendar.component(.year, from: Date()),
+            selectedMonth == calendar.component(.month, from: Date())
+        {
+            return Array((1...min(maxDay, calendar.component(.day, from: Date()))).reversed())
+        }
+        return Array((1...maxDay).reversed())
+    }
+
+    private func daysInMonth(year: Int, month: Int) -> Int {
+        let calendar = Calendar.current
+        let components = DateComponents(year: year, month: month, day: 1)
+        guard let date = calendar.date(from: components) else { return 30 }
+        return calendar.range(of: .day, in: .month, for: date)?.count ?? 30
+    }
+
+    private func updateSelectedDate(
+        year: Int? = nil,
+        month: Int? = nil,
+        day: Int? = nil
+    ) {
+        let calendar = Calendar.current
+        let newYear = year ?? selectedYear
+        let newMonth = month ?? selectedMonth
+        let maxDay = daysInMonth(year: newYear, month: newMonth)
+        let newDay = min(day ?? selectedDay, maxDay)
+        let components = DateComponents(year: newYear, month: newMonth, day: newDay)
+        guard let date = calendar.date(from: components) else { return }
+        withAnimation(.snappy) {
+            selectedDate = min(date, Date())
         }
     }
 
@@ -205,8 +299,12 @@ struct RankingView: View {
         }
     }
 
+    private var effectiveDate: Date? {
+        Calendar.current.isDateInToday(selectedDate) ? nil : selectedDate
+    }
+
     private var requestKey: String {
-        "\(mode.rawValue)-\(usesCustomDate)-\(selectedDate.timeIntervalSinceReferenceDate)-\(authentication.userID ?? 0)"
+        "\(mode.rawValue)-\(selectedDate.timeIntervalSinceReferenceDate)-\(authentication.userID ?? 0)"
     }
 
     private var availableModes: [RankingMode] {
@@ -232,7 +330,7 @@ struct RankingView: View {
     private func loadIfNeeded() async {
         let activeRequestKey = requestKey
         let activeMode = mode.rawValue
-        let activeDate = usesCustomDate ? selectedDate : nil
+        let activeDate = effectiveDate
         await feed.loadIfNeeded(requestKey: activeRequestKey) {
             try await repository.ranking(mode: activeMode, date: activeDate)
         }
@@ -241,7 +339,7 @@ struct RankingView: View {
     private func refresh() async {
         let activeRequestKey = requestKey
         let activeMode = mode.rawValue
-        let activeDate = usesCustomDate ? selectedDate : nil
+        let activeDate = effectiveDate
         await feed.reload(requestKey: activeRequestKey, showsInitialLoading: false) {
             try await repository.ranking(mode: activeMode, date: activeDate)
         }
@@ -250,7 +348,7 @@ struct RankingView: View {
     private func retry() async {
         let activeRequestKey = requestKey
         let activeMode = mode.rawValue
-        let activeDate = usesCustomDate ? selectedDate : nil
+        let activeDate = effectiveDate
         await feed.reload(requestKey: activeRequestKey, showsInitialLoading: true) {
             try await repository.ranking(mode: activeMode, date: activeDate)
         }
@@ -273,10 +371,6 @@ struct RankingView: View {
         } catch {
             actionError = error.localizedDescription
         }
-    }
-
-    private func prefersExpandedFilters(for width: CGFloat) -> Bool {
-        width >= 700 && !dynamicTypeSize.isAccessibilitySize
     }
 
     private func usesFourColumnLayout(for width: CGFloat) -> Bool {
