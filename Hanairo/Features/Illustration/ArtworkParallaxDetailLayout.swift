@@ -228,7 +228,8 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
                 .frame(width: metrics.mediaWidth)
 
                 Color.secondary.opacity(0.18)
-                    .frame(width: 1, maxHeight: .infinity)
+                    .frame(width: 1)
+                    .frame(maxHeight: .infinity)
                     .allowsHitTesting(false)
 
                 wideDetailsScroll(
@@ -266,7 +267,8 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
         }
         .scrollIndicators(.hidden)
         .scrollEdgeEffectHidden(true, for: .top)
-        .frame(width: detailWidth, maxHeight: .infinity)
+        .frame(width: detailWidth)
+        .frame(maxHeight: .infinity)
         .background {
             if showsBackdrop {
                 ArtworkProgressiveDetailBackdrop()
