@@ -492,7 +492,8 @@ private struct RelatedArtworkSection: View {
                 .frame(width: configuration.sidebarWidth, alignment: .topLeading)
                 .frame(maxWidth: .infinity, alignment: .topTrailing)
         case .loaded:
-            let splitIndex = sidebarItemCount(for: configuration)
+            let sidebar = sidebarLayout(for: configuration)
+            let splitIndex = sidebar.count
             let sidebarItems = Array(visibleIllustrations.prefix(splitIndex))
             let fullWidthItems = Array(visibleIllustrations.dropFirst(splitIndex))
 
@@ -517,11 +518,14 @@ private struct RelatedArtworkSection: View {
                 }
 
                 if !fullWidthItems.isEmpty {
+                    // 占位高度和侧栏估算高度取较大值：估算值和分栏同一帧
+                    // 算出，侧栏一变占位立刻跟着变，不会晚一拍；实测值到
+                    // 了之后再取较大值校准，稳态下和原来一致。
                     Color.clear
                         .frame(
                             height: max(
                                 configuration.availableSidebarHeight
-                                    - flowingSidebarHeight,
+                                    - max(sidebar.estimatedHeight, flowingSidebarHeight),
                                 0
                             )
                         )
@@ -615,16 +619,22 @@ private struct RelatedArtworkSection: View {
         store.items.filter { !localBlocks.isBlocked($0) }
     }
 
-    private func sidebarItemCount(
+    /// 侧栏分栏结果：进侧栏的作品数，以及侧栏整块（标题 + 间距 + 网格）
+    /// 的估算高度。分栏数量沿用 MasonryGrid 的 0.34 估算（决定哪些作品
+    /// 进侧栏）；占位高度则用偏保守的固定文字高度（每张卡片约 40pt）
+    /// 另外估算，保证估算值不高于实测值——估算值和分栏同一帧算出，
+    /// 侧栏一变占位立刻跟着变，不会晚一拍；实测值到了之后占位再取
+    /// 两者较大值校准，稳态下和原来完全一致。
+    private func sidebarLayout(
         for configuration: ArtworkRelatedFlowConfiguration
-    ) -> Int {
+    ) -> (count: Int, estimatedHeight: CGFloat) {
         let spacing: CGFloat = 12
         let columnCount = dynamicTypeSize.isAccessibilitySize ? 1 : 2
         let availableGridHeight = max(
             configuration.availableSidebarHeight - 50,
             0
         )
-        guard availableGridHeight > 0 else { return 0 }
+        guard availableGridHeight > 0 else { return (0, 0) }
 
         let totalSpacing = spacing * CGFloat(columnCount - 1)
         let cardWidth = max(
@@ -632,6 +642,7 @@ private struct RelatedArtworkSection: View {
             1
         )
         var columnHeights = Array(repeating: CGFloat.zero, count: columnCount)
+        var estimatedColumnHeights = Array(repeating: CGFloat.zero, count: columnCount)
         var count = 0
 
         for illustration in visibleIllustrations {
@@ -650,10 +661,17 @@ private struct RelatedArtworkSection: View {
             guard nextHeight <= availableGridHeight else { break }
 
             columnHeights[targetColumn] = nextHeight
+            let accurateSpacing = estimatedColumnHeights[targetColumn] == 0 ? 0 : spacing
+            estimatedColumnHeights[targetColumn] += accurateSpacing
+                + cardWidth / aspectRatio
+                + 40
             count += 1
         }
 
-        return count
+        let estimatedHeight = count == 0
+            ? 0
+            : 50 + (estimatedColumnHeights.max() ?? 0)
+        return (count, estimatedHeight)
     }
 }
 
