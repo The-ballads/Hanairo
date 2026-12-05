@@ -31,6 +31,7 @@ struct ArtworkPagesView: View {
                         }
                 }
                 .buttonStyle(.plain)
+                .id(index)
                 .accessibilityLabel("查看第 \(index + 1) 页大图")
             }
         }

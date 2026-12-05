@@ -25,6 +25,9 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
     @ViewBuilder let footer: Footer
 
     @State private var scrollOffset: CGFloat = 0
+    // 旋转时页面高度跟着宽度变，绝对滚动偏移会指向另一页；
+    // 用顶部可见页的序号锚定滚动位置，旋转后同一页还留在顶部。
+    @State private var topVisiblePageIndex: Int?
     @State private var mediaState: ArtworkMediaState
 
     init(
@@ -93,6 +96,7 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 24)
                 }
+                .scrollPosition(id: $topVisiblePageIndex, anchor: .top)
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top
                 } action: { _, newOffset in
@@ -199,6 +203,7 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
                     guard isParallaxMotionEnabled else { return }
                     scrollOffset = newOffset
                 }
+                .scrollPosition(id: $topVisiblePageIndex, anchor: .top)
                 .scrollEdgeEffectHidden(true, for: .top)
                 .scrollIndicators(.hidden)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -223,6 +228,7 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
                     .frame(width: metrics.mediaWidth, alignment: .topLeading)
                     .padding(.bottom, 24)
                 }
+                .scrollPosition(id: $topVisiblePageIndex, anchor: .top)
                 .scrollEdgeEffectHidden(true, for: .top)
                 .scrollIndicators(.hidden)
                 .frame(width: metrics.mediaWidth)
