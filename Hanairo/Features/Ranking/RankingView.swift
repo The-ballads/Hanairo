@@ -10,6 +10,9 @@ struct RankingView: View {
     @State private var floatingAreaHeight: CGFloat = 52
     @State private var feed = PaginatedStore<PixivIllustration>(id: { $0.id })
     @State private var actionError: String?
+    // 顶部可见的作品 id：旋转时每项高度跟着列宽变，绝对滚动偏移会指向别的作品，
+    // 宽度一变就主动滚回记下的这一项。
+    @State private var topVisibleItemID: Int?
 
     private let scrollTopID = "ranking-scroll-top"
 
@@ -35,8 +38,15 @@ struct RankingView: View {
                 .refreshable {
                     await refresh()
                 }
+                .scrollPosition(id: $topVisibleItemID, anchor: .top)
                 .onChange(of: requestKey) { _, _ in
                     proxy.scrollTo(scrollTopID, anchor: .top)
+                }
+                .onChange(of: geometry.size.width) { _, _ in
+                    guard let itemID = topVisibleItemID else { return }
+                    DispatchQueue.main.async {
+                        proxy.scrollTo(itemID, anchor: .top)
+                    }
                 }
             }
             .overlay(alignment: .topLeading) {

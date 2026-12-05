@@ -80,31 +80,43 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
         isParallaxMotionEnabled: Bool
     ) -> some View {
         GeometryReader { proxy in
-            if usesWideLayout(for: proxy.size.width) {
-                // 宽屏：左右两栏各自独立滚动，右边详情不再跟随左边作品滚动
-                wideDetailLayout(
-                    proxy: proxy,
-                    topSafeAreaInset: topSafeAreaInset,
-                    isParallaxMotionEnabled: isParallaxMotionEnabled
-                )
-            } else {
-                ScrollView {
-                    compactDetailLayout(
-                        size: proxy.size,
-                        isParallaxMotionEnabled: isParallaxMotionEnabled
-                    )
-                    .frame(maxWidth: .infinity)
-                    .padding(.bottom, 24)
+            // scrollPosition 只负责记顶部那一页，旋转时布局变了它自己不会回锚；
+            // 宽度一变（旋转），等新布局算好就主动滚回记下的那一页。
+            ScrollViewReader { scrollProxy in
+                Group {
+                    if usesWideLayout(for: proxy.size.width) {
+                        // 宽屏：左右两栏各自独立滚动，右边详情不再跟随左边作品滚动
+                        wideDetailLayout(
+                            proxy: proxy,
+                            topSafeAreaInset: topSafeAreaInset,
+                            isParallaxMotionEnabled: isParallaxMotionEnabled
+                        )
+                    } else {
+                        ScrollView {
+                            compactDetailLayout(
+                                size: proxy.size,
+                                isParallaxMotionEnabled: isParallaxMotionEnabled
+                            )
+                            .frame(maxWidth: .infinity)
+                            .padding(.bottom, 24)
+                        }
+                        .scrollPosition(id: $topVisiblePageIndex, anchor: .top)
+                        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                            geometry.contentOffset.y + geometry.contentInsets.top
+                        } action: { _, newOffset in
+                            // 视差没开时 scrollOffset 没人用，不更新，避免滚动时每帧重算整个布局
+                            guard isParallaxMotionEnabled else { return }
+                            scrollOffset = newOffset
+                        }
+                        .scrollEdgeEffectHidden(true, for: .top)
+                    }
                 }
-                .scrollPosition(id: $topVisiblePageIndex, anchor: .top)
-                .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                    geometry.contentOffset.y + geometry.contentInsets.top
-                } action: { _, newOffset in
-                    // 视差没开时 scrollOffset 没人用，不更新，避免滚动时每帧重算整个布局
-                    guard isParallaxMotionEnabled else { return }
-                    scrollOffset = newOffset
+                .onChange(of: proxy.size.width) { _, _ in
+                    guard let pageIndex = topVisiblePageIndex else { return }
+                    DispatchQueue.main.async {
+                        scrollProxy.scrollTo(pageIndex, anchor: .top)
+                    }
                 }
-                .scrollEdgeEffectHidden(true, for: .top)
             }
         }
         .background {
