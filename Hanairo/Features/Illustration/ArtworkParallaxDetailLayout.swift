@@ -99,6 +99,8 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top
             } action: { _, newOffset in
+                // 视差没开时 scrollOffset 没人用，不更新，避免滚动时每帧重算整个布局
+                guard isParallaxMotionEnabled else { return }
                 scrollOffset = newOffset
             }
             .scrollEdgeEffectHidden(true, for: .top)
@@ -115,7 +117,7 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
         isParallaxMotionEnabled: Bool
     ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            artworkPages(
+            parallaxAdjustedPages(
                 width: size.width,
                 viewportHeight: size.height,
                 startsParallaxImmediately: false,
@@ -172,7 +174,7 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
 
         if isParallaxEnabled {
             ZStack(alignment: .topTrailing) {
-                artworkPages(
+                parallaxAdjustedPages(
                     width: mediaWidth,
                     viewportHeight: proxy.size.height,
                     startsParallaxImmediately: true,
@@ -213,7 +215,7 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
             }
         } else {
             ZStack(alignment: .topLeading) {
-                artworkPages(
+                parallaxAdjustedPages(
                     width: mediaWidth,
                     viewportHeight: proxy.size.height,
                     startsParallaxImmediately: false,
@@ -268,9 +270,6 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
 
     private func artworkPages(
         width: CGFloat,
-        viewportHeight: CGFloat,
-        startsParallaxImmediately: Bool,
-        isParallaxMotionEnabled: Bool,
         showsOutwardBlur: Bool = false,
         showsOuterEdgeBlur: Bool = false
     ) -> some View {
@@ -278,14 +277,84 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
             illustration: illustration,
             displayURLs: displayURLs,
             availableWidth: width,
-            viewportHeight: viewportHeight,
-            scrollOffset: scrollOffset,
-            isParallaxEnabled: isParallaxEnabled,
-            isParallaxMotionEnabled: isParallaxMotionEnabled,
-            startsParallaxImmediately: startsParallaxImmediately,
             showsOutwardBlur: showsOutwardBlur,
             showsOuterEdgeBlur: showsOuterEdgeBlur
         )
+    }
+
+    // 视差偏移和底部渐隐只以修饰符的形式套在页面列表外面，
+    // 不再作为参数传进 ArtworkDetailPagesLayout：
+    // 滚动时 scrollOffset 每帧都变，传进去会让整个页面懒加载列表每帧重算，
+    // iPad 宽屏下就会把滚动位置往回拽。套在外面，列表本身的输入不变，滚动时就不会重算。
+    // 偏移量、渐隐透明度和高度的算式和原来完全一样，视觉效果不变。
+    @ViewBuilder
+    private func parallaxAdjustedPages(
+        width: CGFloat,
+        viewportHeight: CGFloat,
+        startsParallaxImmediately: Bool,
+        isParallaxMotionEnabled: Bool,
+        showsOutwardBlur: Bool = false,
+        showsOuterEdgeBlur: Bool = false
+    ) -> some View {
+        if isParallaxEnabled {
+            let mediaHeight = ArtworkMediaMetrics.height(
+                illustration: illustration,
+                pageCount: displayURLs.count,
+                width: width
+            )
+            let parallax = parallaxValues(
+                mediaHeight: mediaHeight,
+                viewportHeight: viewportHeight,
+                startsParallaxImmediately: startsParallaxImmediately,
+                isParallaxMotionEnabled: isParallaxMotionEnabled
+            )
+            artworkPages(
+                width: width,
+                showsOutwardBlur: showsOutwardBlur,
+                showsOuterEdgeBlur: showsOuterEdgeBlur
+            )
+            .overlay(alignment: .bottom) {
+                ArtworkImageTransition()
+                    .frame(height: parallax.transitionHeight)
+                    .opacity(parallax.transitionOpacity)
+                    .allowsHitTesting(false)
+            }
+            .offset(y: parallax.offset)
+        } else {
+            artworkPages(
+                width: width,
+                showsOutwardBlur: showsOutwardBlur,
+                showsOuterEdgeBlur: showsOuterEdgeBlur
+            )
+        }
+    }
+
+    private func parallaxValues(
+        mediaHeight: CGFloat,
+        viewportHeight: CGFloat,
+        startsParallaxImmediately: Bool,
+        isParallaxMotionEnabled: Bool
+    ) -> (offset: CGFloat, transitionOpacity: CGFloat, transitionHeight: CGFloat) {
+        let parallaxStartOffset = startsParallaxImmediately
+            ? 0
+            : max(mediaHeight - max(viewportHeight, 1) - 32, 0)
+        let activeScrollOffset = isParallaxMotionEnabled
+            ? max(scrollOffset - parallaxStartOffset, 0)
+            : 0
+        let offset = isParallaxMotionEnabled
+            ? ArtworkParallaxMetrics.offset(
+                activeScrollOffset: activeScrollOffset,
+                viewportHeight: viewportHeight
+            )
+            : 0
+        let transitionHeight = min(
+            min(max(viewportHeight * 0.28, 180), 280),
+            max(mediaHeight * 0.3, 100)
+        )
+        let transitionOpacity = startsParallaxImmediately
+            ? 1
+            : min(activeScrollOffset / max(transitionHeight * 0.7, 1), 1)
+        return (offset, transitionOpacity, transitionHeight)
     }
 
     private func usesWideLayout(for width: CGFloat) -> Bool {
@@ -355,35 +424,11 @@ private struct ArtworkDetailPagesLayout: View {
     let illustration: PixivIllustration
     let displayURLs: [URL?]
     let availableWidth: CGFloat
-    let viewportHeight: CGFloat
-    let scrollOffset: CGFloat
-    let isParallaxEnabled: Bool
-    let isParallaxMotionEnabled: Bool
-    let startsParallaxImmediately: Bool
     let showsOutwardBlur: Bool
     let showsOuterEdgeBlur: Bool
 
-    @ViewBuilder
     var body: some View {
-        if isParallaxEnabled {
-            parallaxPages
-        } else {
-            pages
-        }
-    }
-
-    private var parallaxPages: some View {
-        ZStack(alignment: .top) {
-            pages
-                .overlay(alignment: .bottom) {
-                    ArtworkImageTransition()
-                        .frame(height: transitionHeight)
-                        .opacity(transitionOpacity)
-                        .allowsHitTesting(false)
-                }
-                .offset(y: parallaxOffset)
-        }
-        .frame(height: mediaHeight, alignment: .top)
+        pages
     }
 
     private var pages: some View {
@@ -423,37 +468,6 @@ private struct ArtworkDetailPagesLayout: View {
             pageCount: displayURLs.count,
             width: availableWidth
         )
-    }
-
-    private var parallaxOffset: CGFloat {
-        guard isParallaxMotionEnabled else { return 0 }
-        return ArtworkParallaxMetrics.offset(
-            activeScrollOffset: activeScrollOffset,
-            viewportHeight: viewportHeight
-        )
-    }
-
-    private var parallaxStartOffset: CGFloat {
-        guard !startsParallaxImmediately else { return 0 }
-        return max(mediaHeight - max(viewportHeight, 1) - 32, 0)
-    }
-
-    private var transitionHeight: CGFloat {
-        let viewportTransition = min(max(viewportHeight * 0.28, 180), 280)
-        return min(viewportTransition, max(mediaHeight * 0.3, 100))
-    }
-
-    private var activeScrollOffset: CGFloat {
-        guard isParallaxMotionEnabled else { return 0 }
-        return max(scrollOffset - parallaxStartOffset, 0)
-    }
-
-    private var transitionProgress: CGFloat {
-        min(activeScrollOffset / max(transitionHeight * 0.7, 1), 1)
-    }
-
-    private var transitionOpacity: CGFloat {
-        startsParallaxImmediately ? 1 : transitionProgress
     }
 }
 
