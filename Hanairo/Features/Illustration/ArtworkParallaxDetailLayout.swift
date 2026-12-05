@@ -25,7 +25,6 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
     @ViewBuilder let footer: Footer
 
     @State private var scrollOffset: CGFloat = 0
-    @State private var wideDetailsHeight: CGFloat = 0
     @State private var mediaState: ArtworkMediaState
 
     init(
@@ -78,32 +77,31 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
         isParallaxMotionEnabled: Bool
     ) -> some View {
         GeometryReader { proxy in
-            ScrollView {
-                Group {
-                    if usesWideLayout(for: proxy.size.width) {
-                        wideDetailLayout(
-                            proxy: proxy,
-                            topSafeAreaInset: topSafeAreaInset,
-                            isParallaxMotionEnabled: isParallaxMotionEnabled
-                        )
-                    } else {
-                        compactDetailLayout(
-                            size: proxy.size,
-                            isParallaxMotionEnabled: isParallaxMotionEnabled
-                        )
-                    }
+            if usesWideLayout(for: proxy.size.width) {
+                // 宽屏：左右两栏各自独立滚动，右边详情不再跟随左边作品滚动
+                wideDetailLayout(
+                    proxy: proxy,
+                    topSafeAreaInset: topSafeAreaInset,
+                    isParallaxMotionEnabled: isParallaxMotionEnabled
+                )
+            } else {
+                ScrollView {
+                    compactDetailLayout(
+                        size: proxy.size,
+                        isParallaxMotionEnabled: isParallaxMotionEnabled
+                    )
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 24)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 24)
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top
+                } action: { _, newOffset in
+                    // 视差没开时 scrollOffset 没人用，不更新，避免滚动时每帧重算整个布局
+                    guard isParallaxMotionEnabled else { return }
+                    scrollOffset = newOffset
+                }
+                .scrollEdgeEffectHidden(true, for: .top)
             }
-            .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top
-            } action: { _, newOffset in
-                // 视差没开时 scrollOffset 没人用，不更新，避免滚动时每帧重算整个布局
-                guard isParallaxMotionEnabled else { return }
-                scrollOffset = newOffset
-            }
-            .scrollEdgeEffectHidden(true, for: .top)
         }
         .background {
             ArtworkDetailSurface()
@@ -163,109 +161,119 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
             )
             : 0
         let visualMediaHeight = mediaHeight + parallaxOverflow
-        let availableSidebarHeight = max(
-            visualMediaHeight - detailTopPadding - wideDetailsHeight - 20,
-            0
-        )
-        let relatedFlow = ArtworkRelatedFlowConfiguration(
-            sidebarWidth: max(detailWidth - 32, 1),
-            availableSidebarHeight: availableSidebarHeight
-        )
 
         if isParallaxEnabled {
+            // 视差模式：左边整幅作品自己滚动（含右侧边缘填充），
+            // 右边详情面板叠在上面自己滚动，不跟左边走。
             ZStack(alignment: .topTrailing) {
-                parallaxAdjustedPages(
-                    width: mediaWidth,
-                    viewportHeight: proxy.size.height,
-                    startsParallaxImmediately: true,
-                    isParallaxMotionEnabled: isParallaxMotionEnabled,
-                    showsOuterEdgeBlur: true
-                )
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .zIndex(0)
+                ScrollView {
+                    ZStack(alignment: .topTrailing) {
+                        parallaxAdjustedPages(
+                            width: mediaWidth,
+                            viewportHeight: proxy.size.height,
+                            startsParallaxImmediately: true,
+                            isParallaxMotionEnabled: isParallaxMotionEnabled,
+                            showsOuterEdgeBlur: true
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                ArtworkWideParallaxEdgeFill(
-                    displayURLs: displayURLs,
-                    pageHeight: pageHeight,
-                    mediaHeight: mediaHeight,
-                    viewportHeight: proxy.size.height,
-                    parallaxOffset: parallaxOverflow
-                )
-                    .frame(
-                        width: metrics.parallaxDetailWidth,
-                        height: visualMediaHeight
-                    )
-                    .allowsHitTesting(false)
-                    .zIndex(1)
+                        ArtworkWideParallaxEdgeFill(
+                            displayURLs: displayURLs,
+                            pageHeight: pageHeight,
+                            mediaHeight: mediaHeight,
+                            viewportHeight: proxy.size.height,
+                            parallaxOffset: parallaxOverflow
+                        )
+                        .frame(
+                            width: metrics.parallaxDetailWidth,
+                            height: visualMediaHeight
+                        )
+                        .allowsHitTesting(false)
+                    }
+                    .frame(width: proxy.size.width, height: visualMediaHeight)
+                    .padding(.bottom, 24)
+                }
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top
+                } action: { _, newOffset in
+                    guard isParallaxMotionEnabled else { return }
+                    scrollOffset = newOffset
+                }
+                .scrollEdgeEffectHidden(true, for: .top)
+                .scrollIndicators(.hidden)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                ArtworkProgressiveDetailBackdrop()
-                    .frame(
-                        width: min(detailWidth + 36, proxy.size.width),
-                        height: visualMediaHeight
-                    )
-                    .allowsHitTesting(false)
-                    .zIndex(2)
-
-                wideForeground(
+                wideDetailsScroll(
                     detailWidth: detailWidth,
                     detailTopPadding: detailTopPadding,
-                    relatedFlow: relatedFlow
+                    showsBackdrop: true
                 )
-                .zIndex(3)
             }
         } else {
-            ZStack(alignment: .topLeading) {
-                parallaxAdjustedPages(
-                    width: mediaWidth,
-                    viewportHeight: proxy.size.height,
-                    startsParallaxImmediately: false,
-                    isParallaxMotionEnabled: false,
-                    showsOutwardBlur: true
-                )
-                .frame(width: metrics.mediaWidth, alignment: .topLeading)
-                .zIndex(0)
+            // 非视差：左右并排，各自滚动，中间 1pt 分隔线。
+            HStack(alignment: .top, spacing: 0) {
+                ScrollView {
+                    parallaxAdjustedPages(
+                        width: mediaWidth,
+                        viewportHeight: proxy.size.height,
+                        startsParallaxImmediately: false,
+                        isParallaxMotionEnabled: false,
+                        showsOutwardBlur: true
+                    )
+                    .frame(width: metrics.mediaWidth, alignment: .topLeading)
+                    .padding(.bottom, 24)
+                }
+                .scrollEdgeEffectHidden(true, for: .top)
+                .scrollIndicators(.hidden)
+                .frame(width: metrics.mediaWidth)
 
                 Color.secondary.opacity(0.18)
-                    .frame(width: 1, height: mediaHeight)
-                    .offset(x: metrics.mediaWidth)
+                    .frame(width: 1, maxHeight: .infinity)
                     .allowsHitTesting(false)
-                    .zIndex(1)
 
-                wideForeground(
+                wideDetailsScroll(
                     detailWidth: detailWidth,
                     detailTopPadding: detailTopPadding,
-                    relatedFlow: relatedFlow
+                    showsBackdrop: false
                 )
-                .zIndex(2)
             }
         }
     }
 
-    private func wideForeground(
+    // 右边详情面板：作品信息 + 相关作品，自己独立滚动。
+    // 不再把相关作品分栏塞进左边作品的高度里（以前那个分栏 + 占位就是跳页的来源之一），
+    // 相关作品直接在面板里按标准两列网格往下排。
+    private func wideDetailsScroll(
         detailWidth: CGFloat,
         detailTopPadding: CGFloat,
-        relatedFlow: ArtworkRelatedFlowConfiguration
+        showsBackdrop: Bool
     ) -> some View {
-        VStack(alignment: .trailing, spacing: 20) {
-            details
-                .environment(\.horizontalSizeClass, .compact)
-                .padding(.horizontal)
-                .frame(width: detailWidth, alignment: .topLeading)
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { geometry in
-                    geometry.size.height
-                } action: { newHeight in
-                    guard abs(wideDetailsHeight - newHeight) > 0.5 else { return }
-                    wideDetailsHeight = newHeight
-                }
+        ScrollView {
+            VStack(alignment: .trailing, spacing: 20) {
+                details
+                    .environment(\.horizontalSizeClass, .compact)
+                    .padding(.horizontal)
+                    .frame(width: detailWidth, alignment: .topLeading)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            footer
-                .environment(\.artworkRelatedFlowConfiguration, relatedFlow)
-                .padding(.horizontal)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+                footer
+                    .padding(.horizontal)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .padding(.top, detailTopPadding)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, alignment: .topTrailing)
         }
-        .padding(.top, detailTopPadding)
-        .frame(maxWidth: .infinity, alignment: .topTrailing)
+        .scrollIndicators(.hidden)
+        .scrollEdgeEffectHidden(true, for: .top)
+        .frame(width: detailWidth, maxHeight: .infinity)
+        .background {
+            if showsBackdrop {
+                ArtworkProgressiveDetailBackdrop()
+            } else {
+                ArtworkDetailSurface()
+            }
+        }
     }
 
     private func artworkPages(
