@@ -10,35 +10,28 @@ struct DiscoveryView: View {
     @State private var feed = PaginatedStore<PixivIllustration>(id: { $0.id })
     @State private var recommendedUsers = PaginatedStore<PixivUserPreview>(id: { $0.id })
     @State private var actionError: String?
-    // 顶部可见的作品 id：旋转时瀑布列数、每项高度都跟着宽度变，
-    // 绝对滚动偏移会指向别的作品，宽度一变就主动滚回记下的这一项。
+    // 顶部可见的作品 id，配合瀑布流的 scrollTargetLayout，
+    // 旋转时系统自己把这一项留在原地。不要手动 scrollTo，
+    // 旋转动画期间宽度连续变化，手动滚会和系统打架、乱跳。
     @State private var topVisibleItemID: Int?
 
     var body: some View {
         GeometryReader { proxy in
-            ScrollViewReader { scrollProxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 20) {
-                        Picker("作品类型", selection: $kind) {
-                            ForEach(PixivAPI.RecommendationKind.allCases) { item in
-                                Text(item.title).tag(item)
-                            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 20) {
+                    Picker("作品类型", selection: $kind) {
+                        ForEach(PixivAPI.RecommendationKind.allCases) { item in
+                            Text(item.title).tag(item)
                         }
-                        .pickerStyle(.segmented)
+                    }
+                    .pickerStyle(.segmented)
 
-                        content(availableWidth: max(proxy.size.width - 32, 1))
-                    }
-                    .padding(.horizontal)
-                    .padding(.bottom, 24)
+                    content(availableWidth: max(proxy.size.width - 32, 1))
                 }
-                .scrollPosition(id: $topVisibleItemID, anchor: .top)
-                .onChange(of: proxy.size.width) { _, _ in
-                    guard let itemID = topVisibleItemID else { return }
-                    DispatchQueue.main.async {
-                        scrollProxy.scrollTo(itemID, anchor: .top)
-                    }
-                }
+                .padding(.horizontal)
+                .padding(.bottom, 24)
             }
+            .scrollPosition(id: $topVisibleItemID)
         }
         .navigationTitle("Hanairo")
         .toolbar {

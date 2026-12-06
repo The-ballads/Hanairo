@@ -80,43 +80,34 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
         isParallaxMotionEnabled: Bool
     ) -> some View {
         GeometryReader { proxy in
-            // scrollPosition 只负责记顶部那一页，旋转时布局变了它自己不会回锚；
-            // 宽度一变（旋转），等新布局算好就主动滚回记下的那一页。
-            ScrollViewReader { scrollProxy in
-                Group {
-                    if usesWideLayout(for: proxy.size.width) {
-                        // 宽屏：左右两栏各自独立滚动，右边详情不再跟随左边作品滚动
-                        wideDetailLayout(
-                            proxy: proxy,
-                            topSafeAreaInset: topSafeAreaInset,
-                            isParallaxMotionEnabled: isParallaxMotionEnabled
-                        )
-                    } else {
-                        ScrollView {
-                            compactDetailLayout(
-                                size: proxy.size,
-                                isParallaxMotionEnabled: isParallaxMotionEnabled
-                            )
-                            .frame(maxWidth: .infinity)
-                            .padding(.bottom, 24)
-                        }
-                        .scrollPosition(id: $topVisiblePageIndex, anchor: .top)
-                        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                            geometry.contentOffset.y + geometry.contentInsets.top
-                        } action: { _, newOffset in
-                            // 视差没开时 scrollOffset 没人用，不更新，避免滚动时每帧重算整个布局
-                            guard isParallaxMotionEnabled else { return }
-                            scrollOffset = newOffset
-                        }
-                        .scrollEdgeEffectHidden(true, for: .top)
-                    }
+            // 旋转保持位置靠 scrollPosition + scrollTargetLayout：
+            // 系统自己把顶部那页留在原地。不要再手动 scrollTo，
+            // 旋转动画期间宽度连续变化，手动滚会和系统打架、乱跳。
+            if usesWideLayout(for: proxy.size.width) {
+                // 宽屏：左右两栏各自独立滚动，右边详情不再跟随左边作品滚动
+                wideDetailLayout(
+                    proxy: proxy,
+                    topSafeAreaInset: topSafeAreaInset,
+                    isParallaxMotionEnabled: isParallaxMotionEnabled
+                )
+            } else {
+                ScrollView {
+                    compactDetailLayout(
+                        size: proxy.size,
+                        isParallaxMotionEnabled: isParallaxMotionEnabled
+                    )
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 24)
                 }
-                .onChange(of: proxy.size.width) { _, _ in
-                    guard let pageIndex = topVisiblePageIndex else { return }
-                    DispatchQueue.main.async {
-                        scrollProxy.scrollTo(pageIndex, anchor: .top)
-                    }
+                .scrollPosition(id: $topVisiblePageIndex, anchor: .top)
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top
+                } action: { _, newOffset in
+                    // 视差没开时 scrollOffset 没人用，不更新，避免滚动时每帧重算整个布局
+                    guard isParallaxMotionEnabled else { return }
+                    scrollOffset = newOffset
                 }
+                .scrollEdgeEffectHidden(true, for: .top)
             }
         }
         .background {
@@ -462,7 +453,7 @@ private struct ArtworkDetailPagesLayout: View {
     private var pages: some View {
         ZStack(alignment: .top) {
             if showsOutwardBlur {
-                pageContent
+                pageContent(isScrollTarget: false)
                     .scaleEffect(x: 1.02, y: 1.012)
                     .blur(radius: 24, opaque: false)
                     .opacity(0.72)
@@ -470,7 +461,7 @@ private struct ArtworkDetailPagesLayout: View {
                     .accessibilityHidden(true)
             }
 
-            pageContent
+            pageContent(isScrollTarget: true)
         }
         .frame(width: availableWidth, height: mediaHeight, alignment: .top)
         .overlay {
@@ -482,10 +473,11 @@ private struct ArtworkDetailPagesLayout: View {
         }
     }
 
-    private var pageContent: some View {
+    private func pageContent(isScrollTarget: Bool) -> some View {
         ArtworkPagesView(
             illustration: illustration,
-            displayURLs: displayURLs
+            displayURLs: displayURLs,
+            isScrollTarget: isScrollTarget
         )
         .frame(width: availableWidth, height: mediaHeight, alignment: .top)
     }
