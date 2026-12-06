@@ -5,8 +5,6 @@ struct ArtworkPagesView: View {
 
     let illustration: PixivIllustration
     let displayURLs: [URL?]
-    // 模糊背景那份拷贝不参与滚动锚定，避免和正文同 id 互相干扰。
-    var isScrollTarget = true
 
     var body: some View {
         if illustration.isUgoira {
@@ -33,13 +31,9 @@ struct ArtworkPagesView: View {
                         }
                 }
                 .buttonStyle(.plain)
-                .id(index)
                 .accessibilityLabel("查看第 \(index + 1) 页大图")
             }
         }
-        // 每页标成滚动目标，配合 scrollPosition，旋转时系统自己
-        // 把顶部那页留在原地。少了这个标记 scrollPosition 根本不工作。
-        .scrollTargetLayout(isEnabled: isScrollTarget)
         .frame(maxWidth: .infinity)
         .clipped()
     }

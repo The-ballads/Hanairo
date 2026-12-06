@@ -10,10 +10,6 @@ struct DiscoveryView: View {
     @State private var feed = PaginatedStore<PixivIllustration>(id: { $0.id })
     @State private var recommendedUsers = PaginatedStore<PixivUserPreview>(id: { $0.id })
     @State private var actionError: String?
-    // 顶部可见的作品 id，配合瀑布流的 scrollTargetLayout，
-    // 旋转时系统自己把这一项留在原地。不要手动 scrollTo，
-    // 旋转动画期间宽度连续变化，手动滚会和系统打架、乱跳。
-    @State private var topVisibleItemID: Int?
 
     var body: some View {
         GeometryReader { proxy in
@@ -31,7 +27,6 @@ struct DiscoveryView: View {
                 .padding(.horizontal)
                 .padding(.bottom, 24)
             }
-            .scrollPosition(id: $topVisibleItemID)
         }
         .navigationTitle("Hanairo")
         .toolbar {

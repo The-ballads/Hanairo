@@ -32,9 +32,6 @@ struct MasonryGrid<Item: Identifiable, Content: View>: View {
                         content(item)
                     }
                 }
-                // 把每项标成滚动目标，配合外层 ScrollView 的 scrollPosition，
-                // 旋转时系统自己把顶部那项留在原地，不用手动 scrollTo。
-                .scrollTargetLayout()
                 .frame(maxWidth: .infinity, alignment: .top)
             }
         }

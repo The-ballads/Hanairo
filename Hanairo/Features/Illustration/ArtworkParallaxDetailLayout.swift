@@ -25,9 +25,6 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
     @ViewBuilder let footer: Footer
 
     @State private var scrollOffset: CGFloat = 0
-    // 旋转时页面高度跟着宽度变，绝对滚动偏移会指向另一页；
-    // 用顶部可见页的序号锚定滚动位置，旋转后同一页还留在顶部。
-    @State private var topVisiblePageIndex: Int?
     @State private var mediaState: ArtworkMediaState
 
     init(
@@ -80,9 +77,6 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
         isParallaxMotionEnabled: Bool
     ) -> some View {
         GeometryReader { proxy in
-            // 旋转保持位置靠 scrollPosition + scrollTargetLayout：
-            // 系统自己把顶部那页留在原地。不要再手动 scrollTo，
-            // 旋转动画期间宽度连续变化，手动滚会和系统打架、乱跳。
             if usesWideLayout(for: proxy.size.width) {
                 // 宽屏：左右两栏各自独立滚动，右边详情不再跟随左边作品滚动
                 wideDetailLayout(
@@ -99,7 +93,6 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 24)
                 }
-                .scrollPosition(id: $topVisiblePageIndex, anchor: .top)
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top
                 } action: { _, newOffset in
@@ -206,7 +199,6 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
                     guard isParallaxMotionEnabled else { return }
                     scrollOffset = newOffset
                 }
-                .scrollPosition(id: $topVisiblePageIndex, anchor: .top)
                 .scrollEdgeEffectHidden(true, for: .top)
                 .scrollIndicators(.hidden)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -231,7 +223,6 @@ struct ArtworkParallaxDetailLayout<Details: View, Footer: View>: View {
                     .frame(width: metrics.mediaWidth, alignment: .topLeading)
                     .padding(.bottom, 24)
                 }
-                .scrollPosition(id: $topVisiblePageIndex, anchor: .top)
                 .scrollEdgeEffectHidden(true, for: .top)
                 .scrollIndicators(.hidden)
                 .frame(width: metrics.mediaWidth)
@@ -453,7 +444,7 @@ private struct ArtworkDetailPagesLayout: View {
     private var pages: some View {
         ZStack(alignment: .top) {
             if showsOutwardBlur {
-                pageContent(isScrollTarget: false)
+                pageContent
                     .scaleEffect(x: 1.02, y: 1.012)
                     .blur(radius: 24, opaque: false)
                     .opacity(0.72)
@@ -461,7 +452,7 @@ private struct ArtworkDetailPagesLayout: View {
                     .accessibilityHidden(true)
             }
 
-            pageContent(isScrollTarget: true)
+            pageContent
         }
         .frame(width: availableWidth, height: mediaHeight, alignment: .top)
         .overlay {
@@ -473,11 +464,10 @@ private struct ArtworkDetailPagesLayout: View {
         }
     }
 
-    private func pageContent(isScrollTarget: Bool) -> some View {
+    private var pageContent: some View {
         ArtworkPagesView(
             illustration: illustration,
-            displayURLs: displayURLs,
-            isScrollTarget: isScrollTarget
+            displayURLs: displayURLs
         )
         .frame(width: availableWidth, height: mediaHeight, alignment: .top)
     }
